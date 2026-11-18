@@ -116,6 +116,7 @@ $template = @'
   }
 
   function doAttrs(el) {
+    if (el.closest(SKIP) && !el.closest(CONTROL)) return;
     for (const a of ["placeholder", "title", "aria-label", "aria-placeholder", "alt", "data-placeholder"]) {
       const v = el.getAttribute(a);
       if (!v) continue;
@@ -130,7 +131,8 @@ $template = @'
     if (!root) return;
     if (root.nodeType === 3) { doText(root); return; }
     if (root.nodeType !== 1) return;
-    if (root.matches && root.matches(SKIP)) return;
+    // 不因 root 落在保护区就整棵放弃：里面的按钮仍需翻译，
+    // 由 doText/doAttrs 自己按“保护区 + 控件例外”逐节点判断。
     doAttrs(root);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) doText(n);

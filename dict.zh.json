@@ -394,7 +394,9 @@
     "Export as Markdown…": "导出为 Markdown…",
     "Export as Markdown...": "导出为 Markdown...",
     "Delete…": "删除…",
-    "Delete...": "删除..."
+    "Delete...": "删除...",
+    "Cite": "引用",
+    "Ask": "提问"
   },
   "rules": [
     ["^Empty = (.*)$", "留空 = $1"],
