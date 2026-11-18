@@ -419,6 +419,7 @@
     "Due": "待复习",
     "Today": "今天",
     "New today": "今日新卡",
+    "Props": "命题数",
     "Overdue": "逾期",
     "New": "新卡",
     "Learning": "学习中",
@@ -451,6 +452,8 @@
     ["^Pages consulted: (.*)$", "查阅页码：$1"],
     ["^([\\d.]+k?) tok uncovered$", "$1 tok 未覆盖"],
     ["^(\\d+) messages? unextracted$", "$1 条消息未抽取"],
+    ["^(\\d+) chains?$", "$1 条链"],
+    ["^(\\d+) chains? · (.*)$", "$1 条链 · $2"],
     ["^(.*) · (\\d+) nodes$", "$1 · $2 个节点"],
     ["^(\\d+) nodes$", "$1 个节点"],
     ["^(\\d+) selected$", "已选 $1 项"]

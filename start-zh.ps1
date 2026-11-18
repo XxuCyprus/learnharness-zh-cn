@@ -40,6 +40,18 @@ if (-not (Test-Path $DictFile)) {
 
 try { Set-Content -LiteralPath $LogFile -Value "" -Encoding UTF8 } catch {}
 
+# 单实例：两个注入器同时跑会互相覆盖词表（旧的抢先注入、新的被 __LH_ZH__ 挡住），必须互斥
+$LockFile = Join-Path $Here "injector.lock"
+try {
+    $script:Lock = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+} catch {
+    Write-Host ""
+    Write-Host "  已有一个汉化实例在运行，本窗口自动退出。" -ForegroundColor Yellow
+    Write-Host "  （如需重启汉化：关掉那个窗口，再运行本启动器）" -ForegroundColor DarkGray
+    Start-Sleep -Seconds 3
+    exit 0
+}
+
 # ── 词表 → 注入脚本 ─────────────────────────────────────────────────────────
 try {
     $dict = [System.IO.File]::ReadAllText($DictFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
