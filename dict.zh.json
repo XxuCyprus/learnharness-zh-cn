@@ -399,7 +399,11 @@
     "Ask": "提问",
     "↵ submits · ⇧↵ newline": "↵ 提交 · ⇧↵ 换行",
     "↵ submits": "↵ 提交",
-    "⇧↵ newline": "⇧↵ 换行"
+    "⇧↵ newline": "⇧↵ 换行",
+    "New practice session": "新建练习会话",
+    "New teaching session": "新建教学会话",
+    "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem.": "从知识图谱里挑选节点，描述你想练习什么，或者带上你自己的题目。",
+    "What do you want to practice?": "你想练习什么？"
   },
   "rules": [
     ["^Empty = (.*)$", "留空 = $1"],
