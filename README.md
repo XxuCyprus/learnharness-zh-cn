@@ -1,0 +1,91 @@
+# LearnHarness 界面汉化（中文）
+
+给 [LearnHarness](https://github.com/amosblomqvist/learnharness) **0.6.1** 加中文界面。**不修改任何安装文件**，纯运行时注入，随时可恢复英文。
+
+中文界面效果：
+
+![首页](preview-home.png)
+![设置](preview-settings.png)
+
+> **English:** A runtime Chinese localization patch for LearnHarness 0.6.1. The app ships no i18n at all (no i18n dependency, zero Chinese strings in its 446 front-end source files, `lang="en"` hard-coded), so this project injects an exact-match translation dictionary over the DevTools protocol. No files inside the app are modified.
+
+---
+
+## 为什么需要它
+
+LearnHarness 本身**没有界面语言功能**——这一点容易误会：
+
+- `package.json` 里没有任何 i18n 依赖（`next-intl` / `i18next` / `react-intl` 全无）
+- 前端 446 个源文件中，含中文字符的文件数 = **0**
+- `app/layout.tsx` 直接写死 `<html lang="en">`
+- 设置里那个 `Language` 是**语音识别语言**（传给 Deepgram 的 `language=` 参数），跟界面无关
+
+所以中文界面只能靠外部注入实现。
+
+## 快速开始
+
+1. 下载或克隆本仓库到任意目录（路径别含空格以外的怪字符即可）
+2. 双击 **`start-zh.cmd`**
+3. 窗口里出现 `已接入页面 …（页面自检词条：306）` 即生效，LearnHarness 会以中文界面启动
+4. 该窗口**保持开启**（可最小化）；**关掉窗口 = 停止汉化**，应用本身继续正常运行
+
+如果 LearnHarness 已经开着，请先**完整退出**（含右下角托盘图标），再用本启动器启动——调试端口只能在启动时打开。
+
+> 需要 Windows + PowerShell 5.1（系统自带）。**不需要安装 Node.js**。
+
+## 原理
+
+1. 以 `--remote-debugging-port=9333` 启动 LearnHarness（通过 WMI 创建进程，不绑定控制台窗口）
+2. 用 .NET `ClientWebSocket` 直连 DevTools 协议，先 `Page.enable`，再 `Page.addScriptToEvaluateOnNewDocument` + `Runtime.evaluate` 注入替换脚本
+3. 替换策略是**精确整串匹配**：只有整段文本（或 `placeholder` / `title` / `aria-label` / `alt` / `data-placeholder`）与词表完全一致才替换
+4. 刻意跳过 `pre` / `code` / `textarea` / `input` / `contenteditable`——**聊天内容、代码块、你自己输入的文字一个字都不会动**
+5. `MutationObserver` 跟随 React 重渲染；脚本幂等（中文不会二次命中词表）
+6. 页面刷新、窗口重开都会自动重新注入
+
+## 自定义词表
+
+`dict.zh.json` 是唯一需要维护的文件：
+
+- `strings`：英文原文 → 中文。匹配**忽略大小写和多余空白**，所以 `Your thinking` 和 `YOUR THINKING` 只需写一条（写两条会让 PowerShell 报"重复键"）。
+- `rules`：正则规则，处理带数字的句子，例如 `^(\d+) sessions?$` → `$1 个会话`。
+
+改完重开启动器即可。看到漏翻的英文，把原文（一字不差）填进 `strings` 就行。
+
+## 停止 / 卸载
+
+- **停止汉化**：关掉启动器窗口，然后在应用里按 `Ctrl+R`（或重开应用），界面立刻回到英文。
+- **彻底移除**：删掉整个文件夹。没有注册表写入，没有改动应用目录任何文件。
+
+## 已验证（2026-11-19，LearnHarness 0.6.1 / Chromium 152 / Windows）
+
+| 验证项 | 结果 |
+|---|---|
+| 首页 + 设置 7 个分区中文渲染 | 通过，306 条词目生效，无截断错位 |
+| 页面 `Ctrl+R` 刷新后仍为中文 | 通过 |
+| 关掉启动器窗口后应用是否存活 | 存活，不被连带退出 |
+| 停止注入后刷新是否恢复英文 | 恢复 |
+| 是否改动应用安装目录 | 0 个文件 |
+
+## 已知限制
+
+- **品牌名、主题名、文件路径、颜色值不翻译**：`Catppuccin Latte`、`Deepgram`、`#e6e9ef`、`teacher/20-teaching.md` 等保留原文，属于有意为之。
+- 汉化只在启动器进程存活期间有效。
+- 词表按 0.6.1 的界面采集（首页 + 设置 7 个分区，共 434 条，收录 306 条）。应用升级后可能需要补新文案。
+- 仅支持 Windows。
+
+## 排错
+
+| 现象 | 处理 |
+|---|---|
+| 提示"调试端口 60 秒内未就绪" | 应用已在运行但没开调试端口。完整退出（含托盘）后重试 |
+| 日志出现"注入脚本报错" | 打开 `injector.log`，通常是词表里某条正则写坏了 |
+| 词表解析失败 | 同一个英文键写了两遍，或 JSON 少了逗号 |
+| 界面部分英文 | 该文案不在词表里，按原文补一条 |
+
+## 免责声明
+
+本项目为第三方本地化补丁，**与 LearnHarness 作者无关**，未获其授权或背书。它不包含、不修改、不重新分发 LearnHarness 的任何代码或资源，仅在运行时替换界面文字，所有改动可随时撤销。请支持原项目。
+
+## 许可证
+
+[MIT](LICENSE)

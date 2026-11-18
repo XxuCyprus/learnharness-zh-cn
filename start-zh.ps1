@@ -1,0 +1,282 @@
+﻿# LearnHarness 界面汉化启动器（零依赖：PowerShell 5.1 + .NET ClientWebSocket）
+#
+# 工作方式：
+#   1) 以 --remote-debugging-port 启动 LearnHarness（通过 WMI 创建，完全脱离本控制台）
+#   2) 连上 DevTools 协议，向页面注入“精确匹配”的文本替换脚本
+#   3) 常驻监听：页面刷新、窗口重开都会自动重新注入
+# 不修改任何安装文件；关掉本窗口即停止汉化（应用保持运行，Ctrl+R 刷新即恢复英文）。
+
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+$Port = 9333
+$Here = $PSScriptRoot
+$Exe  = Join-Path $env:LOCALAPPDATA "Programs\learnharness\LearnHarness.exe"
+$DictFile = Join-Path $Here "dict.zh.json"
+$LogFile  = Join-Path $Here "injector.log"
+
+function Write-Log {
+    param([string]$Message)
+    $line = "[汉化] {0} {1}" -f (Get-Date -Format "HH:mm:ss"), $Message
+    try { Add-Content -LiteralPath $LogFile -Value $line -Encoding UTF8 } catch {}
+    try { Write-Host $line } catch {}
+}
+
+Write-Host ""
+Write-Host "  LearnHarness 界面汉化" -ForegroundColor Cyan
+Write-Host "  --------------------" -ForegroundColor DarkGray
+
+if (-not (Test-Path $Exe)) {
+    Write-Host "  找不到 LearnHarness：$Exe" -ForegroundColor Red
+    Write-Host "  请确认应用已安装（默认位置 %LOCALAPPDATA%\Programs\learnharness）。" -ForegroundColor Red
+    try { Read-Host "  按回车退出" } catch {}
+    exit 1
+}
+if (-not (Test-Path $DictFile)) {
+    Write-Host "  找不到词表：$DictFile" -ForegroundColor Red
+    try { Read-Host "  按回车退出" } catch {}
+    exit 1
+}
+
+try { Set-Content -LiteralPath $LogFile -Value "" -Encoding UTF8 } catch {}
+
+# ── 词表 → 注入脚本 ─────────────────────────────────────────────────────────
+try {
+    $dict = [System.IO.File]::ReadAllText($DictFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+} catch {
+    Write-Host "  词表 dict.zh.json 解析失败：$($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "  常见原因：同一个英文键写了两遍（匹配本身忽略大小写，保留一条即可）。" -ForegroundColor Yellow
+    try { Read-Host "  按回车退出" } catch {}
+    exit 1
+}
+$map = [ordered]@{}
+foreach ($p in $dict.strings.PSObject.Properties) {
+    if ($p.Name.StartsWith("_")) { continue }
+    $key = ($p.Name -replace '\s+', ' ').Trim().ToLowerInvariant()
+    $map[$key] = $p.Value
+}
+$stringsJson = ConvertTo-Json -InputObject $map -Compress -Depth 3
+$rulesJson   = ConvertTo-Json -InputObject @($dict.rules) -Compress -Depth 4
+if ($null -eq $rulesJson -or $rulesJson -eq "") { $rulesJson = "[]" }
+
+$template = @'
+(() => {
+  // 已注入过（同一文档内二次调用）：只补扫，不重复装观察器
+  if (window.__LH_ZH__) { try { window.__LH_ZH__.rescan(); } catch (e) {} return; }
+  const STRINGS = __STRINGS__;
+  const RULES = __RULES__.map(([p, r]) => [new RegExp(p, "i"), r]);
+  const SKIP = 'script,style,pre,code,kbd,samp,textarea,input,select,option,[contenteditable=""],[contenteditable="true"],[data-lh-zh-skip]';
+  const norm = (s) => s.replace(/\s+/g, " ").trim();
+
+  function tr(value) {
+    const key = value.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(STRINGS, key)) return STRINGS[key];
+    // “Dictation language: Chinese (Mandarin, Simplified) (zh-CN)”：前缀与语言名都要译
+    const dl = "dictation language: ";
+    if (key.startsWith(dl)) {
+      const rest = value.slice(dl.length);
+      return "语音输入语言：" + (STRINGS[rest.toLowerCase()] || rest);
+    }
+    // “卡片、输入框、侧边栏 · Empty = #e6e9ef”这类拼接串：前半段查词表，尾段按“留空 = 色值”重排
+    const sep = " · Empty = ";
+    const at = value.indexOf(sep);
+    if (at > 0) {
+      const head = STRINGS[value.slice(0, at).toLowerCase()];
+      if (head) return head + " · 留空 = " + value.slice(at + sep.length);
+    }
+    for (const [re, rep] of RULES) if (re.test(value)) return value.replace(re, rep);
+    return null;
+  }
+
+  function doText(node) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest(SKIP)) return;
+    const raw = node.nodeValue;
+    if (!raw || !/[A-Za-z]/.test(raw)) return;
+    const t = norm(raw);
+    if (!t || t.length > 400) return;
+    const out = tr(t);
+    if (out == null || out === t) return;
+    const lead = raw.match(/^\s*/)[0];
+    const tail = raw.match(/\s*$/)[0];
+    node.nodeValue = lead + out + tail;
+  }
+
+  function doAttrs(el) {
+    for (const a of ["placeholder", "title", "aria-label", "aria-placeholder", "alt", "data-placeholder"]) {
+      const v = el.getAttribute(a);
+      if (!v) continue;
+      const t = norm(v);
+      if (!t || t.length > 400) continue;
+      const out = tr(t);
+      if (out != null && out !== v) el.setAttribute(a, out);
+    }
+  }
+
+  function scan(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { doText(root); return; }
+    if (root.nodeType !== 1) return;
+    if (root.matches && root.matches(SKIP)) return;
+    doAttrs(root);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) doText(n);
+    if (root.querySelectorAll) for (const el of root.querySelectorAll("[placeholder],[title],[aria-label],[aria-placeholder],[alt],[data-placeholder]")) doAttrs(el);
+  }
+
+  // document-start 阶段还没有 <html>/<body>：等到就绪再首扫，别让脚本静默失效
+  function start() {
+    if (!document.documentElement) { setTimeout(start, 10); return; }
+    window.__LH_ZH__ = {
+      version: "__VERSION__",
+      strings: Object.keys(STRINGS).length,
+      rescan: () => scan(document.body),
+    };
+    if (document.body) scan(document.body);
+    else document.addEventListener("DOMContentLoaded", () => scan(document.body), { once: true });
+
+    let queued = false;
+    const pending = [];
+    new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (m.type === "childList") { for (const n of m.addedNodes) pending.push(n); }
+        else if (m.type === "characterData") pending.push(m.target);
+      }
+      if (queued || !pending.length) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        for (const n of pending.splice(0)) scan(n);
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  }
+  start();
+})();
+'@
+
+$version = "$($dict._version)"
+if (-not $version) { $version = "1" }
+$runtime = $template.Replace("__STRINGS__", $stringsJson).Replace("__RULES__", $rulesJson).Replace("__VERSION__", $version)
+
+# ── DevTools 协议（只发命令、不订阅事件，因此无需处理事件流） ───────────────
+$script:seq = 0
+
+function Connect-Cdp {
+    param([string]$WsUrl)
+    $ws = New-Object System.Net.WebSockets.ClientWebSocket
+    $ws.ConnectAsync([Uri]$WsUrl, [Threading.CancellationToken]::None).Wait(8000) | Out-Null
+    if ($ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { throw "WebSocket 未打开" }
+    return $ws
+}
+
+function Send-Cdp {
+    param($Ws, [string]$Method, $Params = @{})
+    $script:seq++
+    $id = $script:seq
+    $payload = @{ id = $id; method = $Method; params = $Params } | ConvertTo-Json -Compress -Depth 8
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+    $seg = New-Object System.ArraySegment[byte] -ArgumentList @(,$bytes)
+    $Ws.SendAsync($seg, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, [Threading.CancellationToken]::None).Wait(8000) | Out-Null
+
+    $buf = New-Object byte[] 1048576
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt 200; $i++) {
+        $segR = New-Object System.ArraySegment[byte] -ArgumentList @(,$buf)
+        $task = $Ws.ReceiveAsync($segR, [Threading.CancellationToken]::None)
+        if (-not $task.Wait(8000)) { throw "等响应超时：$Method" }
+        $res = $task.Result
+        [void]$sb.Append([System.Text.Encoding]::UTF8.GetString($buf, 0, $res.Count))
+        if ($res.EndOfMessage) {
+            $text = $sb.ToString()
+            [void]$sb.Clear()
+            $obj = $text | ConvertFrom-Json
+            if ($obj.id -eq $id) { return $obj }
+        }
+    }
+    throw "响应帧异常：$Method"
+}
+
+function Test-Cdp {
+    try { Invoke-RestMethod "http://127.0.0.1:$Port/json/version" -TimeoutSec 2 | Out-Null; return $true } catch { return $false }
+}
+
+function Get-PageTargets {
+    $all = Invoke-RestMethod "http://127.0.0.1:$Port/json/list" -TimeoutSec 3
+    return @($all | Where-Object { $_.type -eq "page" -and $_.url -match '^https?://127\.0\.0\.1:' })
+}
+
+# ── 启动应用（WMI 创建 → 不继承本控制台/job，关窗口不会带走应用） ────────────
+if (-not (Test-Cdp)) {
+    Write-Log "正在启动 LearnHarness…"
+    $cmd = '"{0}" --remote-debugging-port={1}' -f $Exe, $Port
+    $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
+    if ($r.ReturnValue -ne 0) {
+        Write-Log "启动失败（WMI 返回 $($r.ReturnValue)），改用普通启动…"
+        Start-Process -FilePath $Exe -ArgumentList "--remote-debugging-port=$Port" | Out-Null
+    }
+    $ok = $false
+    for ($i = 0; $i -lt 120; $i++) {
+        if (Test-Cdp) { $ok = $true; break }
+        if ($i -eq 20) { Write-Log "仍在等待调试端口…（若 LearnHarness 已开着，请先完整退出它——含托盘图标——再重试）" }
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $ok) {
+        Write-Log "调试端口 60 秒内未就绪，注入无法进行。"
+        try { Read-Host "  按回车退出" } catch {}
+        exit 1
+    }
+}
+
+Write-Log ("汉化已启用，词表 {0} 条。关闭此窗口即停止汉化（应用保持运行）。" -f $map.Count)
+
+# ── 常驻：接入每个页面目标，页面刷新/重开自动重注入 ────────────────────────
+$sessions = @{}   # targetId -> @{ Ws = ...; Url = ... }
+$misses = 0
+
+while ($true) {
+    try {
+        $targets = Get-PageTargets
+        $misses = 0
+        foreach ($t in $targets) {
+            $existing = $sessions[$t.id]
+            if ($existing -and $existing.Ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) { continue }
+
+            try {
+                $ws = Connect-Cdp -WsUrl $t.webSocketDebuggerUrl
+
+                # 本机 Chromium 152 实测：不先 Page.enable，addScriptToEvaluateOnNewDocument
+                # 会返回 identifier 但刷新后并不执行（静默失效）。
+                $pe = Send-Cdp -Ws $ws -Method "Page.enable"
+                if ($pe.error) { Write-Log ("Page.enable 失败：" + (ConvertTo-Json $pe.error -Compress -Depth 5)) }
+
+                $reg = Send-Cdp -Ws $ws -Method "Page.addScriptToEvaluateOnNewDocument" -Params @{ source = $runtime }
+                if ($reg.error) { Write-Log ("注册新文档脚本被拒：" + (ConvertTo-Json $reg.error -Compress -Depth 5)) }
+
+                $ev = Send-Cdp -Ws $ws -Method "Runtime.evaluate" -Params @{ expression = $runtime; returnByValue = $true }
+                if ($ev.error) {
+                    Write-Log ("注入命令被拒：" + (ConvertTo-Json $ev.error -Compress -Depth 5))
+                } elseif ($ev.result.exceptionDetails) {
+                    $desc = $ev.result.exceptionDetails.exception.description
+                    if (-not $desc) { $desc = $ev.result.exceptionDetails.text }
+                    Write-Log ("注入脚本报错：" + $desc)
+                }
+
+                $chk = Send-Cdp -Ws $ws -Method "Runtime.evaluate" -Params @{ expression = "window.__LH_ZH__ ? window.__LH_ZH__.strings : 0"; returnByValue = $true }
+                $n = $chk.result.result.value
+                $sessions[$t.id] = @{ Ws = $ws; Url = $t.url }
+                Write-Log "已接入页面 $($t.url)（页面自检词条：$n）"
+            } catch {
+                Write-Log "接入页面失败：$($_.Exception.Message)"
+            }
+        }
+    } catch {
+        $misses++
+        if ($misses -eq 5) { Write-Log "调试端口暂时无响应，继续重试…" }
+        if ($misses -gt 240) { Write-Log "连续 6 分钟无法连接，退出。"; break }
+    }
+    Start-Sleep -Milliseconds 1500
+}
+
+Write-Host ""
+Write-Host "  注入器已退出。应用若仍在运行，按 Ctrl+R 刷新窗口即恢复英文界面。" -ForegroundColor DarkGray
+try { Read-Host "  按回车关闭" } catch {}
