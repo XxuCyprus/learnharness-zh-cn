@@ -84,6 +84,12 @@ $template = @'
       const head = STRINGS[value.slice(0, at).toLowerCase()];
       if (head) return head + " · 留空 = " + value.slice(at + sep.length);
     }
+    // “Home (Ctrl+6)”这类带快捷键的提示：只译前半段，括号内快捷键保留
+    const sc = value.match(/^(.*?) \((?:Ctrl|Alt|Shift|Cmd|⌘|Win)[^)]*\)$/);
+    if (sc) {
+      const head = STRINGS[sc[1].toLowerCase()];
+      if (head) return head + value.slice(sc[1].length);
+    }
     // 通用拼接串 “A · B”：两段各自查表，能译就拼回去（时间后缀由后续轮次的正则收尾）
     const parts = value.split(" · ");
     if (parts.length === 2) {
@@ -116,7 +122,9 @@ $template = @'
   }
 
   function doAttrs(el) {
-    if (el.closest(SKIP) && !el.closest(CONTROL)) return;
+    // 只看“祖先”是否在保护区：元素自身的 input/textarea/contenteditable 属性仍要翻
+    const anc = el.parentElement;
+    if (anc && anc.closest(SKIP) && !el.closest(CONTROL)) return;
     for (const a of ["placeholder", "title", "aria-label", "aria-placeholder", "alt", "data-placeholder"]) {
       const v = el.getAttribute(a);
       if (!v) continue;
