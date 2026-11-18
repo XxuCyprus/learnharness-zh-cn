@@ -390,7 +390,11 @@
     "didn’t know": "不知道",
     "Answered “I don't know”.": "已作答「我不知道」。",
     "Answered “I don’t know”.": "已作答「我不知道」。",
-    "The knowledge graph is empty — no session has contributed propositions yet.": "知识图谱还是空的——还没有会话贡献过命题。"
+    "The knowledge graph is empty — no session has contributed propositions yet.": "知识图谱还是空的——还没有会话贡献过命题。",
+    "Export as Markdown…": "导出为 Markdown…",
+    "Export as Markdown...": "导出为 Markdown...",
+    "Delete…": "删除…",
+    "Delete...": "删除..."
   },
   "rules": [
     ["^Empty = (.*)$", "留空 = $1"],
@@ -408,6 +412,8 @@
     ["^(.*) · (\\d+)m ago$", "$1 · $2 分钟前"],
     ["^(.*) · (\\d+)h ago$", "$1 · $2 小时前"],
     ["^(.*) · (\\d+)d ago$", "$1 · $2 天前"],
-    ["^Pages consulted: (.*)$", "查阅页码：$1"]
+    ["^Pages consulted: (.*)$", "查阅页码：$1"],
+    ["^([\\d.]+k?) tok uncovered$", "$1 tok 未覆盖"],
+    ["^(\\d+) messages? unextracted$", "$1 条消息未抽取"]
   ]
 }
