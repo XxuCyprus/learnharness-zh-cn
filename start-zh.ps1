@@ -65,7 +65,7 @@ $template = @'
   if (window.__LH_ZH__) { try { window.__LH_ZH__.rescan(); } catch (e) {} return; }
   const STRINGS = __STRINGS__;
   const RULES = __RULES__.map(([p, r]) => [new RegExp(p, "i"), r]);
-  const SKIP = 'script,style,pre,code,kbd,samp,textarea,input,select,option,[contenteditable=""],[contenteditable="true"],[data-lh-zh-skip]';
+  const SKIP = 'script,style,pre,code,kbd,samp,textarea,input,select,option,[contenteditable=""],[contenteditable="true"],[data-lh-zh-skip],[data-testid="user-message"],[data-testid="answered-card"]';
   const norm = (s) => s.replace(/\s+/g, " ").trim();
 
   function tr(value) {
@@ -84,22 +84,35 @@ $template = @'
       const head = STRINGS[value.slice(0, at).toLowerCase()];
       if (head) return head + " · 留空 = " + value.slice(at + sep.length);
     }
+    // 通用拼接串 “A · B”：两段各自查表，能译就拼回去（时间后缀由后续轮次的正则收尾）
+    const parts = value.split(" · ");
+    if (parts.length === 2) {
+      const a = STRINGS[parts[0].toLowerCase()];
+      const b = STRINGS[parts[1].toLowerCase()];
+      if (a || b) return (a || parts[0]) + " · " + (b || parts[1]);
+    }
     for (const [re, rep] of RULES) if (re.test(value)) return value.replace(re, rep);
     return null;
   }
 
+  const CONTROL = 'button,[role="button"],[role="tab"],[role="menuitem"],label,summary';
   function doText(node) {
     const parent = node.parentElement;
-    if (!parent || parent.closest(SKIP)) return;
+    if (!parent) return;
+    // 命中保护区的节点跳过——但控件（按钮/标签）例外：答题卡里的按钮文案仍要译，散文正文不动
+    if (parent.closest(SKIP) && !parent.closest(CONTROL)) return;
     const raw = node.nodeValue;
     if (!raw || !/[A-Za-z]/.test(raw)) return;
-    const t = norm(raw);
-    if (!t || t.length > 400) return;
-    const out = tr(t);
-    if (out == null || out === t) return;
     const lead = raw.match(/^\s*/)[0];
     const tail = raw.match(/\s*$/)[0];
-    node.nodeValue = lead + out + tail;
+    // 最多 3 轮：先分段译 “A · B”，再由正则收掉时间后缀，避免遗漏前缀
+    for (let pass = 0; pass < 3; pass++) {
+      const t = norm(node.nodeValue);
+      if (!t || t.length > 400) return;
+      const out = tr(t);
+      if (out == null || out === t) return;
+      node.nodeValue = lead + out + tail;
+    }
   }
 
   function doAttrs(el) {
