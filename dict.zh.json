@@ -396,7 +396,10 @@
     "Delete…": "删除…",
     "Delete...": "删除...",
     "Cite": "引用",
-    "Ask": "提问"
+    "Ask": "提问",
+    "↵ submits · ⇧↵ newline": "↵ 提交 · ⇧↵ 换行",
+    "↵ submits": "↵ 提交",
+    "⇧↵ newline": "⇧↵ 换行"
   },
   "rules": [
     ["^Empty = (.*)$", "留空 = $1"],
