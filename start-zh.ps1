@@ -225,7 +225,11 @@ function Test-Cdp {
 
 function Get-PageTargets {
     $all = Invoke-RestMethod "http://127.0.0.1:$Port/json/list" -TimeoutSec 3
-    return @($all | Where-Object { $_.type -eq "page" -and $_.url -match '^https?://127\.0\.0\.1:' })
+    # 插件视图跑在 about:srcdoc 的独立 iframe target（OOPIF）里，必须一并接入
+    return @($all | Where-Object {
+        ($_.type -eq "page" -and $_.url -match '^https?://127\.0\.0\.1:') -or
+        ($_.type -eq "iframe" -and $_.url -match '^(about:srcdoc|about:blank|https?://127\.0\.0\.1:)')
+    })
 }
 
 # ── 启动应用（WMI 创建 → 不继承本控制台/job，关窗口不会带走应用） ────────────

@@ -403,7 +403,34 @@
     "New practice session": "新建练习会话",
     "New teaching session": "新建教学会话",
     "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem.": "从知识图谱里挑选节点，描述你想练习什么，或者带上你自己的题目。",
-    "What do you want to practice?": "你想练习什么？"
+    "What do you want to practice?": "你想练习什么？",
+    "Generate": "生成",
+    "Generate from file…": "从文件生成…",
+    "Generate from file...": "从文件生成...",
+    "Search decks, propositions, and cues": "搜索卡组、命题与提示",
+    "Create deck": "新建卡组",
+    "Review all": "复习全部",
+    "Practice all": "练习全部",
+    "Name": "名称",
+    "Name ↗": "名称 ↗",
+    "Created": "创建时间",
+    "Session": "会话",
+    "Propositions": "命题",
+    "Due": "待复习",
+    "Today": "今天",
+    "New today": "今日新卡",
+    "Overdue": "逾期",
+    "New": "新卡",
+    "Learning": "学习中",
+    "Review": "复习",
+    "Relearning": "重学",
+    "Spaced repetition": "间隔重复",
+    "Current states": "当前状态",
+    "Scheduled due": "待复习安排",
+    "Scheduled reviews": "复习计划",
+    "Active propositions with at least one cue.": "至少包含一条提示的活跃命题。",
+    "Current scheduled due dates.": "当前待复习的日期。",
+    "No flashcards yet. Pick knowledge or upload a file above to generate your first cues.": "还没有记忆卡。先选择知识或在上方上传文件，来生成第一批提示。"
   },
   "rules": [
     ["^Empty = (.*)$", "留空 = $1"],
@@ -423,6 +450,9 @@
     ["^(.*) · (\\d+)d ago$", "$1 · $2 天前"],
     ["^Pages consulted: (.*)$", "查阅页码：$1"],
     ["^([\\d.]+k?) tok uncovered$", "$1 tok 未覆盖"],
-    ["^(\\d+) messages? unextracted$", "$1 条消息未抽取"]
+    ["^(\\d+) messages? unextracted$", "$1 条消息未抽取"],
+    ["^(.*) · (\\d+) nodes$", "$1 · $2 个节点"],
+    ["^(\\d+) nodes$", "$1 个节点"],
+    ["^(\\d+) selected$", "已选 $1 项"]
   ]
 }
