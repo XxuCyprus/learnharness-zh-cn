@@ -186,10 +186,12 @@ $template = @'
       }
       if (queued || !pending.length) return;
       queued = true;
-      requestAnimationFrame(() => {
+      // 注意：不能用 requestAnimationFrame——窗口隐藏/最小化时 Chromium 会暂停 rAF，
+      // 导致「加载后新出现的文字」永不翻译（实测踩过）。setTimeout 在后台仍会执行。
+      setTimeout(() => {
         queued = false;
         for (const n of pending.splice(0)) scan(n);
-      });
+      }, 16);
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   }
   start();
