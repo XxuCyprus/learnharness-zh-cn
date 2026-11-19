@@ -72,7 +72,8 @@ if (-not $Background) {
     }
 
     $psExe = (Get-Process -Id $PID).Path
-    $child = '"{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}" -Background' -f $psExe, $PSCommandPath
+    # WMI 创建的控制台程序会被系统分配一个新控制台窗口 → 必须显式隐藏，否则会多弹一个黑窗口
+    $child = '"{0}" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -Background' -f $psExe, $PSCommandPath
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $child; CurrentDirectory = $Here }
     if ($r.ReturnValue -ne 0) {
         Write-Host "  后台注入器启动失败（WMI 返回 $($r.ReturnValue)）。" -ForegroundColor Red
