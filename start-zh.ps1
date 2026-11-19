@@ -114,11 +114,13 @@ $template = @'
   }
 
   const CONTROL = 'button,[role="button"],[role="tab"],[role="menuitem"],label,summary';
+  // 卡片里少数“状态行”属于界面文字而非正文，按前缀放行
+  const ALLOW_IN_SKIP = /^(Answered |Your answer|Confidence |New today|Session stats)/i;
   function doText(node) {
     const parent = node.parentElement;
     if (!parent) return;
-    // 命中保护区的节点跳过——但控件（按钮/标签）例外：答题卡里的按钮文案仍要译，散文正文不动
-    if (parent.closest(SKIP) && !parent.closest(CONTROL)) return;
+    // 命中保护区的节点跳过——但控件（按钮/标签）与已知状态行例外，散文正文不动
+    if (parent.closest(SKIP) && !parent.closest(CONTROL) && !ALLOW_IN_SKIP.test((node.nodeValue || "").trim())) return;
     const raw = node.nodeValue;
     if (!raw || !/[A-Za-z]/.test(raw)) return;
     const lead = raw.match(/^\s*/)[0];

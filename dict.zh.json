@@ -420,6 +420,17 @@
     "Today": "今天",
     "New today": "今日新卡",
     "Props": "命题数",
+    "Session stats": "会话统计",
+    "Context (last call)": "上下文（最近一次调用）",
+    "Total cost": "累计花费",
+    "Usage": "用量",
+    "Cache hit rate": "缓存命中率",
+    "Unpriced turns": "未定价轮次",
+    "Turns": "轮次",
+    "steps": "步",
+    "step": "步",
+    "Manage ChatGPT usage": "管理 ChatGPT 用量",
+    "Window reported by Claude Code; may be lower for auto-compaction.": "该窗口由 Claude Code 上报；自动压缩时可能更小。",
     "Overdue": "逾期",
     "New": "新卡",
     "Learning": "学习中",
@@ -456,6 +467,7 @@
     ["^(\\d+) chains? · (.*)$", "$1 条链 · $2"],
     ["^(.*) · (\\d+) nodes$", "$1 · $2 个节点"],
     ["^(\\d+) nodes$", "$1 个节点"],
-    ["^(\\d+) selected$", "已选 $1 项"]
+    ["^(\\d+) selected$", "已选 $1 项"],
+    ["^(\\d+) steps$", "$1 步"]
   ]
 }
