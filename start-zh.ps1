@@ -1,10 +1,11 @@
-﻿# LearnHarness 界面汉化启动器（零依赖：PowerShell 5.1 + .NET ClientWebSocket）
+﻿param([switch]$Background)
+
+# LearnHarness 界面汉化启动器（零依赖：PowerShell 5.1 + .NET ClientWebSocket）
 #
 # 工作方式：
-#   1) 以 --remote-debugging-port 启动 LearnHarness（通过 WMI 创建，完全脱离本控制台）
-#   2) 连上 DevTools 协议，向页面注入“精确匹配”的文本替换脚本
-#   3) 常驻监听：页面刷新、窗口重开都会自动重新注入
-# 不修改任何安装文件；关掉本窗口即停止汉化（应用保持运行，Ctrl+R 刷新即恢复英文）。
+#   1) 本脚本默认是“前台监督者”：启动应用 → 拉起后台注入器 → 确认接入 → 打印结果后自行退出
+#   2) 后台注入器（-Background）常驻，连 DevTools 协议注入译文，页面刷新/重开自动重注入
+# 不修改任何安装文件；停止汉化请运行 stop-zh.cmd（关闭本窗口不再影响汉化）。
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -14,6 +15,7 @@ $Here = $PSScriptRoot
 $Exe  = Join-Path $env:LOCALAPPDATA "Programs\learnharness\LearnHarness.exe"
 $DictFile = Join-Path $Here "dict.zh.json"
 $LogFile  = Join-Path $Here "injector.log"
+$LockFile = Join-Path $Here "injector.lock"
 
 function Write-Log {
     param([string]$Message)
@@ -38,22 +40,82 @@ if (-not (Test-Path $DictFile)) {
     exit 1
 }
 
+# ── 前台监督者：拉起应用 + 后台注入器，确认成功后自行退出 ──────────────────
+if (-not $Background) {
+    $busy = $false
+    try {
+        $fs = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $fs.Close()
+    } catch { $busy = $true }
+
+    if ($busy) {
+        Write-Host "  已有一个汉化实例在后台运行，本次无需重复启动。" -ForegroundColor Yellow
+        Write-Host "  · 想重启汉化：先双击 stop-zh.cmd，再运行本启动器" -ForegroundColor DarkGray
+        Write-Host "  · 想看运行状态：同目录下的 injector.log" -ForegroundColor DarkGray
+        Start-Sleep -Seconds 5
+        exit 0
+    }
+
+    $cdpUp = { try { Invoke-RestMethod "http://127.0.0.1:$Port/json/version" -TimeoutSec 2 | Out-Null; $true } catch { $false } }
+
+    if (-not (& $cdpUp)) {
+        Write-Host "  正在启动 LearnHarness…" -ForegroundColor DarkGray
+        $cmd = '"{0}" --remote-debugging-port={1}' -f $Exe, $Port
+        Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd } | Out-Null
+        for ($i = 0; $i -lt 150 -and -not (& $cdpUp); $i++) { Start-Sleep -Milliseconds 500 }
+        if (-not (& $cdpUp)) {
+            Write-Host "  等不到调试端口，注入无法进行。" -ForegroundColor Red
+            Write-Host "  若 LearnHarness 已开在别处，请先完整退出（含托盘图标）再试。" -ForegroundColor Yellow
+            try { Read-Host "  按回车退出" } catch {}
+            exit 1
+        }
+    }
+
+    $psExe = (Get-Process -Id $PID).Path
+    $child = '"{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}" -Background' -f $psExe, $PSCommandPath
+    $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $child; CurrentDirectory = $Here }
+    if ($r.ReturnValue -ne 0) {
+        Write-Host "  后台注入器启动失败（WMI 返回 $($r.ReturnValue)）。" -ForegroundColor Red
+        try { Read-Host "  按回车退出" } catch {}
+        exit 1
+    }
+
+    $ok = $false
+    for ($i = 0; $i -lt 80; $i++) {
+        Start-Sleep -Milliseconds 700
+        try {
+            $tail = Get-Content -LiteralPath $LogFile -Tail 6 -Encoding UTF8 -ErrorAction Stop | Out-String
+            if ($tail -match "已接入页面") { $ok = $true; break }
+        } catch {}
+    }
+
+    Write-Host ""
+    if ($ok) {
+        $n = "?"
+        try { $m = [regex]::Match((Get-Content -LiteralPath $LogFile -Tail 8 -Encoding UTF8 | Out-String), '页面自检词条：(\d+)'); if ($m.Success) { $n = $m.Groups[1].Value } } catch {}
+        Write-Host "  ✔ 汉化成功，界面已切换为中文（词条 $n 条）。" -ForegroundColor Green
+        Write-Host "  本窗口可以关闭了 —— 汉化在后台继续运行。" -ForegroundColor Green
+        Write-Host "  · 停止汉化：双击同目录下的 stop-zh.cmd" -ForegroundColor DarkGray
+        Write-Host "  · 运行日志：$LogFile" -ForegroundColor DarkGray
+        Start-Sleep -Seconds 4
+    } else {
+        Write-Host "  ✘ 未确认接入成功，请查看日志：$LogFile" -ForegroundColor Red
+        Write-Host "  · 若界面仍是英文：先 stop-zh.cmd 再重试；仍不行请把日志发给开发者" -ForegroundColor Yellow
+        try { Read-Host "  按回车退出" } catch {}
+        exit 1
+    }
+    exit 0
+}
+
+# ── 以下为后台注入器（-Background） ────────────────────────────────────────
+
 try { Set-Content -LiteralPath $LogFile -Value "" -Encoding UTF8 } catch {}
 
 # 单实例：两个注入器同时跑会互相覆盖词表（旧的抢先注入、新的被 __LH_ZH__ 挡住），必须互斥
-$LockFile = Join-Path $Here "injector.lock"
 try {
     $script:Lock = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
 } catch {
-    $others = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-        Where-Object { $_.CommandLine -like "*start-zh.ps1*" -and $_.ProcessId -ne $PID } |
-        ForEach-Object { $_.ProcessId })
-    Write-Host ""
-    Write-Host "  已有一个汉化实例在运行，本窗口自动退出。" -ForegroundColor Yellow
-    if ($others.Count -gt 0) { Write-Host "  运行中的实例 PID：$($others -join ', ')" -ForegroundColor DarkGray }
-    Write-Host "  · 想重启汉化：先运行同目录下的 stop-zh.cmd（停止汉化），再运行本启动器" -ForegroundColor DarkGray
-    Write-Host "  · 只是找不到那个窗口：任务栏里找标题为『LearnHarness 界面汉化』的那个" -ForegroundColor DarkGray
-    Start-Sleep -Seconds 5
+    Write-Log "已有注入器在运行，本次退出。"
     exit 0
 }
 
@@ -275,7 +337,7 @@ if (-not (Test-Cdp)) {
     }
 }
 
-Write-Log ("汉化已启用，词表 {0} 条。关闭此窗口即停止汉化（应用保持运行）。" -f $map.Count)
+Write-Log ("汉化已启用，词表 {0} 条。后台运行中；停止请运行 stop-zh.cmd。" -f $map.Count)
 
 # ── 常驻：接入每个页面目标，页面刷新/重开自动重注入 ────────────────────────
 $sessions = @{}   # targetId -> @{ Ws = ...; Url = ... }
