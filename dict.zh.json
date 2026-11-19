@@ -431,6 +431,8 @@
     "step": "步",
     "Manage ChatGPT usage": "管理 ChatGPT 用量",
     "Window reported by Claude Code; may be lower for auto-compaction.": "该窗口由 Claude Code 上报；自动压缩时可能更小。",
+    "Invalid plugin id": "插件标识无效",
+    "Plugin id must match its lowercase-hyphen folder name": "插件 id 必须与其全小写连字符的文件夹名一致",
     "Overdue": "逾期",
     "New": "新卡",
     "Learning": "学习中",
@@ -468,6 +470,9 @@
     ["^(.*) · (\\d+) nodes$", "$1 · $2 个节点"],
     ["^(\\d+) nodes$", "$1 个节点"],
     ["^(\\d+) selected$", "已选 $1 项"],
-    ["^(\\d+) steps$", "$1 步"]
+    ["^(\\d+) steps$", "$1 步"],
+    ["^Plugin startup failed: Task recovery failed: Invalid plugin id$", "插件启动失败：任务恢复失败：插件标识无效"],
+    ["^Plugin startup failed: (.*)$", "插件启动失败：$1"],
+    ["^Task recovery failed: (.*)$", "任务恢复失败：$1"]
   ]
 }
