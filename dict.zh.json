@@ -433,6 +433,7 @@
     "Window reported by Claude Code; may be lower for auto-compaction.": "该窗口由 Claude Code 上报；自动压缩时可能更小。",
     "Invalid plugin id": "插件标识无效",
     "Plugin id must match its lowercase-hyphen folder name": "插件 id 必须与其全小写连字符的文件夹名一致",
+    "Missing plugin build: expected dist/manifest.json. Build the plugin into dist/ or install a built package there.": "缺少插件构建产物：应为 dist/manifest.json。请先把插件构建到 dist/，或在此安装已构建好的包。",
     "Overdue": "逾期",
     "New": "新卡",
     "Learning": "学习中",
@@ -473,6 +474,8 @@
     ["^(\\d+) steps$", "$1 步"],
     ["^Plugin startup failed: Task recovery failed: Invalid plugin id$", "插件启动失败：任务恢复失败：插件标识无效"],
     ["^Plugin startup failed: (.*)$", "插件启动失败：$1"],
-    ["^Task recovery failed: (.*)$", "任务恢复失败：$1"]
+    ["^Task recovery failed: (.*)$", "任务恢复失败：$1"],
+    ["^Community package (.*) was skipped: this ID is reserved for a Core plugin\\. Its files were not changed\\.$", "社区插件包 $1 已跳过：该 ID 为内置插件保留，其文件未被改动。"],
+    ["^Community package (.*) was skipped: (.*)$", "社区插件包 $1 已跳过：$2"]
   ]
 }
