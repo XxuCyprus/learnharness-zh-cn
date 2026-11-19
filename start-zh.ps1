@@ -45,10 +45,15 @@ $LockFile = Join-Path $Here "injector.lock"
 try {
     $script:Lock = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
 } catch {
+    $others = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+        Where-Object { $_.CommandLine -like "*start-zh.ps1*" -and $_.ProcessId -ne $PID } |
+        ForEach-Object { $_.ProcessId })
     Write-Host ""
     Write-Host "  已有一个汉化实例在运行，本窗口自动退出。" -ForegroundColor Yellow
-    Write-Host "  （如需重启汉化：关掉那个窗口，再运行本启动器）" -ForegroundColor DarkGray
-    Start-Sleep -Seconds 3
+    if ($others.Count -gt 0) { Write-Host "  运行中的实例 PID：$($others -join ', ')" -ForegroundColor DarkGray }
+    Write-Host "  · 想重启汉化：先运行同目录下的 stop-zh.cmd（停止汉化），再运行本启动器" -ForegroundColor DarkGray
+    Write-Host "  · 只是找不到那个窗口：任务栏里找标题为『LearnHarness 界面汉化』的那个" -ForegroundColor DarkGray
+    Start-Sleep -Seconds 5
     exit 0
 }
 
