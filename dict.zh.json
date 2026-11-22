@@ -586,7 +586,13 @@
     ["^End (.*) in (.*)$", "结束「$2」中的$1"],
     ["^(.*) · just now$", "$1 · 刚刚"],
     ["^(.*) · today$", "$1 · 今天"],
-    ["^(.*) · yesterday$", "$1 · 昨天"]
+    ["^(.*) · yesterday$", "$1 · 昨天"],
+    ["^(\\d+) nodes? selected$", "已选 $1 个节点"],
+    ["^(\\d+) sources?$", "$1 个来源"],
+    ["^Folder filter: (\\d+) selected$", "文件夹筛选：已选 $1 项"],
+    ["^Folder filter: (.*)$", "文件夹筛选：$1"],
+    ["^Done picking — (\\d+) propositions? selected$", "选择完成 —— 已选 $1 条命题"],
+    ["^Done picking — (.*)$", "选择完成 —— $1"]
   ],
   "composites": [
     ["^([\\d.]+k?)\\s*tok uncovered$", "$1 tok 未覆盖"],

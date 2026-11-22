@@ -269,20 +269,31 @@ $template = @'
 
     let queued = false;
     const pending = [];
+    const attrPending = [];
     new MutationObserver((muts) => {
       for (const m of muts) {
         if (m.type === "childList") { for (const n of m.addedNodes) pending.push(n); }
         else if (m.type === "characterData") pending.push(m.target);
+        // 属性也要监听：占位符等是 React 在挂载后才写入的，只监听文本永远等不到
+        else if (m.type === "attributes") attrPending.push(m.target);
       }
-      if (queued || !pending.length) return;
+      if (queued) return;
+      if (!pending.length && !attrPending.length) return;
       queued = true;
       // 注意：不能用 requestAnimationFrame——窗口隐藏/最小化时 Chromium 会暂停 rAF，
       // 导致「加载后新出现的文字」永不翻译（实测踩过）。setTimeout 在后台仍会执行。
       setTimeout(() => {
         queued = false;
         for (const n of pending.splice(0)) scan(n);
+        for (const el of attrPending.splice(0)) { if (el.isConnected) doAttrs(el); }
       }, 16);
-    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    }).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["placeholder", "title", "aria-label", "aria-placeholder", "alt", "data-placeholder"],
+    });
   }
   start();
 })();
