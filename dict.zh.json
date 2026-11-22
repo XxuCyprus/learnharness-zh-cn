@@ -535,7 +535,20 @@
     "Use your override for Confidence": "对「信心」使用你的覆盖版本",
     "Use your override for Learner files": "对「学习者文件」使用你的覆盖版本",
     "Use your override for Side conversations": "对「旁支对话」使用你的覆盖版本",
-    "Use your override for Formatting": "对「格式」使用你的覆盖版本"
+    "Use your override for Formatting": "对「格式」使用你的覆盖版本",
+
+    "Researcher": "研究员",
+    "Demo builder": "演示生成",
+    "Figure maker": "图示制作",
+    "Plugin worker": "插件任务",
+    "Sub-agent": "子代理",
+    "Cost": "花费",
+    "Open session →": "打开会话 →",
+    "Stopping…": "正在停止…",
+    "Abort failed": "中止失败",
+    "Abort failed — try again": "中止失败，请重试",
+    "End this background process": "结束后台进程",
+    "Total running cost (inferred)": "运行中总花费（估算）"
   },
   "rules": [
     ["^Empty = (.*)$", "留空 = $1"],
@@ -567,6 +580,9 @@
     ["^Task recovery failed: (.*)$", "任务恢复失败：$1"],
     ["^Community package (.*) was skipped: this ID is reserved for a Core plugin\\. Its files were not changed\\.$", "社区插件包 $1 已跳过：该 ID 为内置插件保留，其文件未被改动。"],
     ["^Community package (.*) was skipped: (.*)$", "社区插件包 $1 已跳过：$2"],
-    ["^Restart required: (.*)$", "需要重启：$1"]
+    ["^Restart required: (.*)$", "需要重启：$1"],
+    ["^Extraction — running$", "抽取 — 运行中"],
+    ["^Extraction — (.*)$", "抽取 — $1"],
+    ["^End (.*) in (.*)$", "结束「$2」中的$1"]
   ]
 }
