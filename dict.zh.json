@@ -583,6 +583,13 @@
     ["^Restart required: (.*)$", "需要重启：$1"],
     ["^Extraction — running$", "抽取 — 运行中"],
     ["^Extraction — (.*)$", "抽取 — $1"],
-    ["^End (.*) in (.*)$", "结束「$2」中的$1"]
+    ["^End (.*) in (.*)$", "结束「$2」中的$1"],
+    ["^(.*) · just now$", "$1 · 刚刚"],
+    ["^(.*) · today$", "$1 · 今天"],
+    ["^(.*) · yesterday$", "$1 · 昨天"]
+  ],
+  "composites": [
+    ["^([\\d.]+k?)\\s*tok uncovered$", "$1 tok 未覆盖"],
+    ["^(\\d+)\\s*messages?\\s*unextracted$", "$1 条消息未抽取"]
   ]
 }

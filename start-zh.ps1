@@ -142,6 +142,8 @@ foreach ($p in $dict.strings.PSObject.Properties) {
 $stringsJson = ConvertTo-Json -InputObject $map -Compress -Depth 3
 $rulesJson   = ConvertTo-Json -InputObject @($dict.rules) -Compress -Depth 4
 if ($null -eq $rulesJson -or $rulesJson -eq "") { $rulesJson = "[]" }
+$compositesJson = "[]"
+if ($null -ne $dict.composites) { $compositesJson = ConvertTo-Json -InputObject @($dict.composites) -Compress -Depth 4 }
 
 $template = @'
 (() => {
@@ -149,6 +151,8 @@ $template = @'
   if (window.__LH_ZH__) { try { window.__LH_ZH__.rescan(); } catch (e) {} return; }
   const STRINGS = __STRINGS__;
   const RULES = __RULES__.map(([p, r]) => [new RegExp(p, "i"), r]);
+  // 整元素级规则：React 会把 “1.7k tok uncovered” 拆成多个文本节点，逐节点永远对不上
+  const COMPOSITES = __COMPOSITES__.map(([p, r]) => [new RegExp(p, "i"), r]);
   const SKIP = 'script,style,pre,code,kbd,samp,textarea,input,select,option,[contenteditable=""],[contenteditable="true"],[data-lh-zh-skip],[data-testid="user-message"],[data-testid="answered-card"]';
   const norm = (s) => s.replace(/\s+/g, " ").trim();
 
@@ -188,7 +192,22 @@ $template = @'
   const CONTROL = 'button,[role="button"],[role="tab"],[role="menuitem"],label,summary';
   // 卡片里少数“状态行”属于界面文字而非正文，按前缀放行
   const ALLOW_IN_SKIP = /^(Answered |Your answer|Confidence |New today|Session stats)/i;
+
+  // 叶子元素整体重写：只在元素没有任何子元素时动手，避免破坏结构化内容
+  function composite(el) {
+    if (!el || el.children.length) return false;
+    const t = norm(el.textContent || "");
+    if (!t || t.length > 60 || !/[A-Za-z]/.test(t)) return false;
+    for (const [re, rep] of COMPOSITES) {
+      if (!re.test(t)) continue;
+      const out = t.replace(re, rep);
+      if (out && out !== t) { el.textContent = out; return true; }
+    }
+    return false;
+  }
+
   function doText(node) {
+    if (!node.isConnected) return;
     const parent = node.parentElement;
     if (!parent) return;
     // 命中保护区的节点跳过——但控件（按钮/标签）与已知状态行例外，散文正文不动
@@ -202,7 +221,7 @@ $template = @'
       const t = norm(node.nodeValue);
       if (!t || t.length > 400) return;
       const out = tr(t);
-      if (out == null || out === t) return;
+      if (out == null || out === t) { composite(parent); return; }
       node.nodeValue = lead + out + tail;
     }
   }
@@ -228,8 +247,12 @@ $template = @'
     // 不因 root 落在保护区就整棵放弃：里面的按钮仍需翻译，
     // 由 doText/doAttrs 自己按“保护区 + 控件例外”逐节点判断。
     doAttrs(root);
+    // 先取快照再逐个处理：composite() 会重写叶子元素的内容，
+    // 那会让正在遍历的 TreeWalker 失效并提前结束，导致后续节点漏翻。
+    const nodes = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) doText(n);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+    for (const n of nodes) doText(n);
     if (root.querySelectorAll) for (const el of root.querySelectorAll("[placeholder],[title],[aria-label],[aria-placeholder],[alt],[data-placeholder]")) doAttrs(el);
   }
 
@@ -267,7 +290,7 @@ $template = @'
 
 $version = "$($dict._version)"
 if (-not $version) { $version = "1" }
-$runtime = $template.Replace("__STRINGS__", $stringsJson).Replace("__RULES__", $rulesJson).Replace("__VERSION__", $version)
+$runtime = $template.Replace("__STRINGS__", $stringsJson).Replace("__RULES__", $rulesJson).Replace("__COMPOSITES__", $compositesJson).Replace("__VERSION__", $version)
 
 # ── DevTools 协议（只发命令、不订阅事件，因此无需处理事件流） ───────────────
 $script:seq = 0

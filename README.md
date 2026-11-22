@@ -52,8 +52,10 @@ LearnHarness 本身**没有界面语言功能**——这一点容易误会：
 
 - `strings`：英文原文 → 中文。匹配**忽略大小写和多余空白**，所以 `Your thinking` 和 `YOUR THINKING` 只需写一条（写两条会让 PowerShell 报"重复键"）。
 - `rules`：正则规则，处理带数字的句子，例如 `^(\d+) sessions?$` → `$1 个会话`。
+- `composites`：整元素级规则。有些文案被 React 拆成多个文本节点（`10` + `message` + `s` + `unextracted`），逐节点永远匹配不上；这里的正则作用于**整个叶子元素**的合并文本，例如
+  `^([\d.]+k?)\s*tok uncovered$` → `$1 tok 未覆盖`。
 
-改完重开启动器即可。看到漏翻的英文，把原文（一字不差）填进 `strings` 就行。
+改完重开启动器即可。看到漏翻的英文，把原文（一字不差）填进 `strings` 就行；遇到"数字 + 复数单词"被拆开的情况，用 `composites`。
 
 ## 停止 / 卸载
 
