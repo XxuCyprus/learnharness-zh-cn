@@ -93,7 +93,11 @@ if (-not $Background) {
     Write-Host ""
     if ($ok) {
         $n = "?"
-        try { $m = [regex]::Match((Get-Content -LiteralPath $LogFile -Tail 8 -Encoding UTF8 | Out-String), '页面自检词条：(\d+)'); if ($m.Success) { $n = $m.Groups[1].Value } } catch {}
+        # 直接数词表本身，避免从日志里抓（日志可能残留上一轮的旧数字）
+        try {
+            $d = [System.IO.File]::ReadAllText($DictFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            $n = @($d.strings.PSObject.Properties | Where-Object { -not $_.Name.StartsWith("_") }).Count
+        } catch {}
         Write-Host "  ✔ 汉化成功，界面已切换为中文（词条 $n 条）。" -ForegroundColor Green
         Write-Host "  本窗口可以关闭了 —— 汉化在后台继续运行。" -ForegroundColor Green
         Write-Host "  · 停止汉化：双击同目录下的 stop-zh.cmd" -ForegroundColor DarkGray
