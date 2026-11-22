@@ -145,6 +145,40 @@ if ($null -eq $rulesJson -or $rulesJson -eq "") { $rulesJson = "[]" }
 $compositesJson = "[]"
 if ($null -ne $dict.composites) { $compositesJson = ConvertTo-Json -InputObject @($dict.composites) -Compress -Depth 4 }
 
+# ── AI 兜底配置与缓存（词表没命中时自动翻译，一劳永逸） ────────────────────
+$AiConfigFile = Join-Path $Here "ai.zh.json"
+$AiCacheFile  = Join-Path $Here "ai-cache.zh.json"
+$AiEnabled = $true
+$AiModel = "deepseek-chat"
+$AiEndpoint = "https://api.deepseek.com/chat/completions"
+if (Test-Path $AiConfigFile) {
+    try {
+        $cfg = [System.IO.File]::ReadAllText($AiConfigFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($null -ne $cfg.enabled) { $AiEnabled = [bool]$cfg.enabled }
+        if ($cfg.model) { $AiModel = [string]$cfg.model }
+        if ($cfg.endpoint) { $AiEndpoint = [string]$cfg.endpoint }
+    } catch {}
+}
+$AiMap = @{}
+if (Test-Path $AiCacheFile) {
+    try {
+        $c = [System.IO.File]::ReadAllText($AiCacheFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($p in $c.PSObject.Properties) { $AiMap[$p.Name] = [string]$p.Value }
+    } catch {}
+}
+$aiSeedJson = "{}"
+if ($AiMap.Count -gt 0) {
+    $seedParts = @()
+    foreach ($kv in $AiMap.GetEnumerator()) {
+        $seedParts += ((ConvertTo-Json -InputObject ([string]$kv.Key) -Compress) + ":" + (ConvertTo-Json -InputObject ([string]$kv.Value) -Compress))
+    }
+    $aiSeedJson = "{" + ($seedParts -join ",") + "}"
+}
+$script:LhApiKey = [Environment]::GetEnvironmentVariable("DEEPSEEK_API_KEY", "User")
+if (-not $script:LhApiKey) { $script:LhApiKey = $env:DEEPSEEK_API_KEY }
+if ($AiEnabled -and -not $script:LhApiKey) { $AiEnabled = $false }
+$aiEnabledJson = if ($AiEnabled) { "true" } else { "false" }
+
 $template = @'
 (() => {
   // 已注入过（同一文档内二次调用）：只补扫，不重复装观察器
@@ -153,6 +187,13 @@ $template = @'
   const RULES = __RULES__.map(([p, r]) => [new RegExp(p, "i"), r]);
   // 整元素级规则：React 会把 “1.7k tok uncovered” 拆成多个文本节点，逐节点永远对不上
   const COMPOSITES = __COMPOSITES__.map(([p, r]) => [new RegExp(p, "i"), r]);
+  // ── AI 兜底：词表/规则都没命中时，把文本排队交给宿主进程翻译（结果进缓存） ──
+  const AI_ENABLED = __AI_ENABLED__;
+  const AI = Object.create(null);
+  (function () { const seed = __AI__ || {}; for (const k in seed) AI[k.toLowerCase()] = seed[k]; })();
+  const QUEUE = new Map();   // 小写原文 -> 原文
+  // 路径、网址、代码片段、标识符不排队，避免把技术串送出去
+  const AI_SKIP = /(?:[\\\/]|:\/\/|@|\{|<|>|=>|_|^\d|^[A-Za-z]:$)/;
   const SKIP = 'script,style,pre,code,kbd,samp,textarea,input,select,option,[contenteditable=""],[contenteditable="true"],[data-lh-zh-skip],[data-testid="user-message"],[data-testid="answered-card"]';
   const norm = (s) => s.replace(/\s+/g, " ").trim();
 
@@ -186,7 +227,22 @@ $template = @'
       if (a || b) return (a || parts[0]) + " · " + (b || parts[1]);
     }
     for (const [re, rep] of RULES) if (re.test(value)) return value.replace(re, rep);
+    const ai = AI[key];
+    if (ai) return ai;
     return null;
+  }
+
+  // 排队等待宿主进程翻译：只收“看起来是自然语言”的片段
+  function queue(t) {
+    if (!AI_ENABLED) return;
+    if (t.length < 3 || t.length > 400) return;
+    if (/[\u4e00-\u9fff]/.test(t)) return;          // 已含中文的混合串不送
+    if (!/[A-Za-z]{2}/.test(t)) return;
+    if (!/\s/.test(t) && t.length <= 16) return;   // 单个短词（多为标识符）不送
+    if (AI_SKIP.test(t)) return;
+    const k = t.toLowerCase();
+    if (AI[k] || QUEUE.has(k)) return;
+    QUEUE.set(k, t);
   }
 
   const CONTROL = 'button,[role="button"],[role="tab"],[role="menuitem"],label,summary';
@@ -221,7 +277,7 @@ $template = @'
       const t = norm(node.nodeValue);
       if (!t || t.length > 400) return;
       const out = tr(t);
-      if (out == null || out === t) { composite(parent); return; }
+      if (out == null || out === t) { if (!composite(parent)) queue(t); return; }
       node.nodeValue = lead + out + tail;
     }
   }
@@ -237,6 +293,7 @@ $template = @'
       if (!t || t.length > 400) continue;
       const out = tr(t);
       if (out != null && out !== v) el.setAttribute(a, out);
+      else if (out == null) queue(t);
     }
   }
 
@@ -263,6 +320,23 @@ $template = @'
       version: "__VERSION__",
       strings: Object.keys(STRINGS).length,
       rescan: () => scan(document.body),
+      // 宿主进程每 1.5s 取一批待翻译文本；译好后 merge 回来并重扫
+      takePending: (max) => {
+        const out = [];
+        for (const [k, v] of QUEUE) { if (out.length >= (max || 20)) break; out.push(v); QUEUE.delete(k); }
+        return out;
+      },
+      merge: (obj) => {
+        let n = 0;
+        for (const k in obj) {
+          const v = obj[k];
+          if (typeof v !== "string" || !v) continue;
+          AI[k.toLowerCase()] = v; n++;
+        }
+        if (n) scan(document.body);
+        return n;
+      },
+      aiCount: () => Object.keys(AI).length,
     };
     if (document.body) scan(document.body);
     else document.addEventListener("DOMContentLoaded", () => scan(document.body), { once: true });
@@ -301,7 +375,7 @@ $template = @'
 
 $version = "$($dict._version)"
 if (-not $version) { $version = "1" }
-$runtime = $template.Replace("__STRINGS__", $stringsJson).Replace("__RULES__", $rulesJson).Replace("__COMPOSITES__", $compositesJson).Replace("__VERSION__", $version)
+$runtime = $template.Replace("__STRINGS__", $stringsJson).Replace("__RULES__", $rulesJson).Replace("__COMPOSITES__", $compositesJson).Replace("__AI__", $aiSeedJson).Replace("__AI_ENABLED__", $aiEnabledJson).Replace("__VERSION__", $version)
 
 # ── DevTools 协议（只发命令、不订阅事件，因此无需处理事件流） ───────────────
 $script:seq = 0
@@ -354,6 +428,39 @@ function Get-PageTargets {
     })
 }
 
+# ── AI 兜底：把页面排队来的英文批量翻译（DeepSeek，键取自用户环境变量） ──────
+function Get-LhApiKey {
+    return $script:LhApiKey
+}
+
+function Invoke-LhTranslate {
+    param([string[]]$Texts)
+    if (-not $Texts -or $Texts.Count -eq 0) { return $null }
+    $key = Get-LhApiKey
+    if (-not $key) { return $null }
+    # 用“按顺序返回数组”而不是“按原文做键”：后者模型偶尔会改动标点/大小写，导致整批对不上
+    $sys = '你是软件界面与学习笔记的翻译器。用户给出一个 JSON 字符串数组，请把每一项翻成简体中文，按原顺序返回等长数组；保留代码标识、缩写与专有名词（如 O(n)、API、HTTP、JSON）；不要解释、不要合并。只输出 {"t":["译文1","译文2",...]}。'
+    $payload = @{
+        model = $AiModel
+        messages = @(
+            @{ role = "system"; content = $sys },
+            @{ role = "user"; content = (ConvertTo-Json -InputObject @($Texts) -Compress) }
+        )
+        response_format = @{ type = "json_object" }
+        temperature = 0
+        max_tokens = 3000
+    } | ConvertTo-Json -Depth 8 -Compress
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+    $resp = Invoke-WebRequest -Uri $AiEndpoint -Method Post -Headers @{ Authorization = "Bearer $key" } -ContentType "application/json; charset=utf-8" -Body $bytes -TimeoutSec 45 -UseBasicParsing
+    $raw = [System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray())
+    $obj = $raw | ConvertFrom-Json
+    $content = $obj.choices[0].message.content
+    if (-not $content) { return $null }
+    try { $parsed = $content | ConvertFrom-Json } catch { return $null }
+    if (-not $parsed.t) { return $null }
+    return @($parsed.t)
+}
+
 # ── 启动应用（WMI 创建 → 不继承本控制台/job，关窗口不会带走应用） ────────────
 if (-not (Test-Cdp)) {
     Write-Log "正在启动 LearnHarness…"
@@ -377,10 +484,16 @@ if (-not (Test-Cdp)) {
 }
 
 Write-Log ("汉化已启用，词表 {0} 条。后台运行中；停止请运行 stop-zh.cmd。" -f $map.Count)
+if ($AiEnabled) {
+    Write-Log ("AI 兜底已启用（{0}，已有译文 {1} 条）：词表没命中的界面文字与长句会自动翻译并缓存。" -f $AiModel, $AiMap.Count)
+} else {
+    Write-Log "AI 兜底未启用（ai.zh.json 关闭或缺少 DEEPSEEK_API_KEY），仅使用词表。"
+}
 
 # ── 常驻：接入每个页面目标，页面刷新/重开自动重注入 ────────────────────────
 $sessions = @{}   # targetId -> @{ Ws = ...; Url = ... }
 $misses = 0
+$script:lastAi = (Get-Date).AddSeconds(-10)
 
 while ($true) {
     try {
@@ -423,6 +536,73 @@ while ($true) {
         if ($misses -eq 5) { Write-Log "调试端口暂时无响应，继续重试…" }
         if ($misses -gt 240) { Write-Log "连续 6 分钟无法连接，退出。"; break }
     }
+    # ── AI 兜底：每 1.5s 向各页面取一批待翻译文本，译好后回填并缓存 ──────
+    if ($AiEnabled -and $sessions.Count -gt 0 -and ((Get-Date) - $script:lastAi).TotalSeconds -ge 1.5) {
+        $script:lastAi = Get-Date
+        foreach ($tid in @($sessions.Keys)) {
+            $s = $sessions[$tid]
+            if (-not $s -or $s.Ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { continue }
+            try {
+                $take = Send-Cdp -Ws $s.Ws -Method "Runtime.evaluate" -Params @{
+                    expression = "JSON.stringify((window.__LH_ZH__ && window.__LH_ZH__.takePending) ? window.__LH_ZH__.takePending(24) : [])"
+                    returnByValue = $true
+                }
+                $rawv = $take.result.result.value
+                if (-not $rawv -or $rawv -eq "[]") { continue }
+                $items = @($rawv | ConvertFrom-Json)
+                if ($items.Count -eq 0) { continue }
+                # 同一串 5 分钟内不重复送翻译（避免页面反复重渲染导致的重复计费）
+                $now = Get-Date
+                if (-not $script:Sent) { $script:Sent = @{} }
+                $items = @($items | Where-Object { -not $script:Sent.ContainsKey($_) -or ($now - $script:Sent[$_]).TotalSeconds -gt 300 })
+                if ($items.Count -eq 0) { continue }
+
+                # 注意 @()：PS 会把“单元素数组”拆成字符串，导致后面按索引取到单个字符
+                $trans = @(Invoke-LhTranslate -Texts $items)
+                if ($trans.Count -eq 0) { continue }
+
+                $pairs = @{}
+                for ($i = 0; $i -lt $items.Count -and $i -lt $trans.Count; $i++) {
+                    $src = [string]$items[$i]
+                    $dst = [string]$trans[$i]
+                    $script:Sent[$src] = $now
+                    if (-not $src -or -not $dst) { continue }
+                    if ($dst -eq $src) { continue }   # 模型原样返回的不进缓存
+                    $pairs[$src] = $dst
+                    $AiMap[$src] = $dst
+                }
+                if ($pairs.Count -eq 0) { continue }
+
+                # 手工拼 JSON：PS 5.1 的 ConvertTo-Json 对 Hashtable 键类型敏感，会直接抛错
+                $kvParts = @()
+                foreach ($kv in $pairs.GetEnumerator()) {
+                    $kJson = ConvertTo-Json -InputObject ([string]$kv.Key) -Compress
+                    $vJson = ConvertTo-Json -InputObject ([string]$kv.Value) -Compress
+                    $kvParts += ($kJson + ":" + $vJson)
+                }
+                $mergeJson = "{" + ($kvParts -join ",") + "}"
+                Send-Cdp -Ws $s.Ws -Method "Runtime.evaluate" -Params @{
+                    expression = "window.__LH_ZH__ && window.__LH_ZH__.merge($mergeJson)"
+                    returnByValue = $true
+                } | Out-Null
+                $firstKey = [string]($pairs.Keys | Select-Object -First 1)
+                $keyInfo = "长度$($firstKey.Length) 尾:" + $(if ($firstKey.Length -gt 24) { $firstKey.Substring($firstKey.Length - 24) } else { $firstKey })
+                Write-Log ("AI 兜底：本次译出 {0} 条（缓存共 {1} 条）{2}" -f $pairs.Count, $AiMap.Count, $keyInfo)
+                try {
+                    $cacheParts = @()
+                    foreach ($kv in $AiMap.GetEnumerator()) {
+                        $cacheParts += ((ConvertTo-Json -InputObject ([string]$kv.Key) -Compress) + ":" + (ConvertTo-Json -InputObject ([string]$kv.Value) -Compress))
+                    }
+                    [System.IO.File]::WriteAllText($AiCacheFile, "{" + ($cacheParts -join ",") + "}", (New-Object System.Text.UTF8Encoding($false)))
+                } catch { Write-Log ("写缓存失败：" + $_.Exception.Message) }
+            } catch {
+                $msg = $_.Exception.Message
+                if ($msg.Length -gt 120) { $msg = $msg.Substring(0, 120) + "…" }
+                Write-Log ("AI 兜底失败(行 $($_.InvocationInfo.ScriptLineNumber))：" + $msg)
+            }
+        }
+    }
+
     Start-Sleep -Milliseconds 1500
 }
 

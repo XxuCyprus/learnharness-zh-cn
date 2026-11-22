@@ -2,6 +2,7 @@
 injector.log
 injector.lock
 *.log
+ai-cache.zh.json
 
 # Windows 杂项
 Thumbs.db
