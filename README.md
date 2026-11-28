@@ -1,13 +1,13 @@
 # LearnHarness 界面汉化（中文）
 
-给 [LearnHarness](https://github.com/amosblomqvist/learnharness) **0.6.1** 加中文界面。**不修改任何安装文件**，纯运行时注入，随时可恢复英文。
+给 [LearnHarness](https://github.com/amosblomqvist/learnharness) **0.7.0** 加中文界面（0.6.x 同样可用）。**不修改任何安装文件**，纯运行时注入，随时可恢复英文。
 
 中文界面效果：
 
 ![首页](preview-home.png)
 ![设置](preview-settings.png)
 
-> **English:** A runtime Chinese localization patch for LearnHarness 0.6.1. The app ships no i18n at all (no i18n dependency, zero Chinese strings in its 446 front-end source files, `lang="en"` hard-coded), so this project injects an exact-match translation dictionary over the DevTools protocol. No files inside the app are modified.
+> **English:** A runtime Chinese localization patch for LearnHarness 0.6.x / 0.7.0. The app ships no i18n at all (no i18n dependency, zero Chinese strings in its front-end source, `lang="en"` hard-coded), so this project injects an exact-match translation dictionary plus a small rule engine over the DevTools protocol. No files inside the app are modified.
 
 ---
 
@@ -16,7 +16,7 @@
 LearnHarness 本身**没有界面语言功能**——这一点容易误会：
 
 - `package.json` 里没有任何 i18n 依赖（`next-intl` / `i18next` / `react-intl` 全无）
-- 前端 446 个源文件中，含中文字符的文件数 = **0**
+- 前端源文件里没有任何中文文案（采集时统计 446 个文件，含中文字符的文件数 = **0**）
 - `app/layout.tsx` 直接写死 `<html lang="en">`
 - 设置里那个 `Language` 是**语音识别语言**（传给 Deepgram 的 `language=` 参数），跟界面无关
 
@@ -63,14 +63,16 @@ LearnHarness 本身**没有界面语言功能**——这一点容易误会：
   （原理说明：停止注入本身不会回滚已翻译的界面，必须刷新页面才回英文——`stop-zh` 已经替你做了这一步。）
 - **彻底移除**：删掉整个文件夹。没有注册表写入，没有改动应用目录任何文件。
 
-## 已验证（2026-11-19，LearnHarness 0.6.1 / Chromium 152 / Windows）
+## 已验证（2026-11-22，LearnHarness 0.7.0 / Chromium 152 / Windows 11）
 
 | 验证项 | 结果 |
 |---|---|
-| 首页 + 设置 7 个分区 + 插件设置面板中文渲染 | 通过，372 条词目生效，无截断错位 |
+| 首页 + 图谱外观面板 + 设置 10 个分区 + 插件面板 + 后台代理浮层 | 通过，540 条词目生效，无截断错位 |
+| 会话右键菜单（重命名 / 导出 / 未覆盖 / 未抽取） | 通过（含被 React 拆成 4 个节点的计数行） |
+| 属性类文案（输入框占位、aria-label） | 通过，挂载后写入的占位符也会翻译 |
 | 页面 `Ctrl+R` 刷新后仍为中文 | 通过 |
 | 关掉启动器窗口后应用是否存活 | 存活，不被连带退出 |
-| 停止注入后刷新是否恢复英文 | 恢复 |
+| 停止注入后刷新是否恢复英文 | 恢复（`stop-zh.cmd` 自动完成） |
 | 是否改动应用安装目录 | 0 个文件 |
 
 ## 已知限制
