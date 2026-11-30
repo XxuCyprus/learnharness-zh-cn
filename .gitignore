@@ -4,6 +4,14 @@ injector.lock
 *.log
 ai-cache.zh.json
 
+# 凭证：任何情况下都不进仓库
+auth.json
+.env
+.env.*
+*.key
+*.pem
+secrets*.json
+
 # Windows 杂项
 Thumbs.db
 desktop.ini
