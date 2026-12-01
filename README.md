@@ -181,5 +181,5 @@ learnharness-zh-cn/
 ---
 
 <p align="center">
-  Made with 🛠️ by <a href="https://github.com/XxuCyprus">Lnaaa</a>
+  Made with 🛠️ by <a href="https://github.com/XxuCyprus">LunaX</a>
 </p>
