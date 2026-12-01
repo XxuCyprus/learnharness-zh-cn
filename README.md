@@ -1,4 +1,4 @@
-# 🈶 LearnHarness 中文化 — 运行时汉化补丁
+# LearnHarness 中文化 — 运行时汉化补丁
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%2F11-blue" alt="Windows">
@@ -17,7 +17,7 @@
   <img src="assets/screenshots/01-graph.png" width="520" alt="图谱首页">
   <img src="assets/screenshots/02-graph-settings.png" width="520" alt="图谱显示设置">
 </p>
-<p align="center"><i>左：图谱首页　右：图谱显示设置（0.7.0 新增面板，27 条文案全部汉化）</i></p>
+<p align="center"><i>图谱首页与图谱显示设置（0.7.0 新增面板，27 条文案全部汉化）</i></p>
 
 > **English:** A zero-dependency runtime Chinese localization patch for LearnHarness 0.6.x / 0.7.0. The app ships no i18n layer at all, so this project injects an exact-match dictionary plus a small rule engine over the Chrome DevTools Protocol. No file inside the app is touched; the UI returns to English the moment the injector stops.
 
@@ -159,7 +159,6 @@ learnharness-zh-cn/
 - **不联网、不采集、不上报**：注入器只在本机 `127.0.0.1:9333` 与页面通信
 - **不读取你的密钥**：AI 兜底（若开启）只从环境变量 `DEEPSEEK_API_KEY` 取值并放在请求头，不落盘、不写日志
 - **仓库不含任何凭证**：已开启 GitHub 密钥推送拦截；`.gitignore` 挡掉 `auth.json`、`.env*`、`*.key`、`*.pem`
-- 发现安全问题请按 [SECURITY.md](SECURITY.md) 私下联系，不要公开提 Issue
 
 ## 🤖 AI 兜底（实验性，默认关闭）
 
@@ -178,10 +177,6 @@ learnharness-zh-cn/
 本项目为第三方本地化补丁，**与 LearnHarness 作者无关**，未获其授权或背书。它不包含、不修改、不重新分发 LearnHarness 的任何代码或资源，仅在运行时替换界面文字，所有改动可随时撤销。请支持原项目。
 
 代码以 [MIT](LICENSE) 许可证发布。
-
-## 🙏 致谢
-
-- [LearnHarness](https://github.com/amosblomqvist/learnharness) — 被汉化的原项目
 
 ---
 
