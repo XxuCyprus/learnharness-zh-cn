@@ -1,117 +1,190 @@
-# LearnHarness 界面汉化（中文）
+# 🈶 LearnHarness 中文化 — 运行时汉化补丁
 
-给 [LearnHarness](https://github.com/amosblomqvist/learnharness) **0.7.0** 加中文界面（0.6.x 同样可用）。**不修改任何安装文件**，纯运行时注入，随时可恢复英文。
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-10%2F11-blue" alt="Windows">
+  <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE" alt="PowerShell">
+  <img src="https://img.shields.io/badge/LearnHarness-0.7.0-success" alt="LearnHarness">
+  <img src="https://img.shields.io/badge/%E8%AF%8D%E6%9D%A1-540-brightgreen" alt="词条">
+  <br>
+  <img src="https://img.shields.io/github/v/release/XxuCyprus/learnharness-zh-cn" alt="Release">
+  <img src="https://img.shields.io/github/license/XxuCyprus/learnharness-zh-cn" alt="License">
+  <img src="https://img.shields.io/github/stars/XxuCyprus/learnharness-zh-cn?style=social" alt="stars">
+</p>
 
-中文界面效果：
+> 给 [LearnHarness](https://github.com/amosblomqvist/learnharness) 加中文界面。**不修改安装目录里任何一个文件**，纯运行时注入，双击即用，随时可一键恢复英文。
 
-![首页](preview-home.png)
-![设置](preview-settings.png)
+<p align="center">
+  <img src="assets/screenshots/01-graph.png" width="520" alt="图谱首页">
+  <img src="assets/screenshots/02-graph-settings.png" width="520" alt="图谱显示设置">
+</p>
+<p align="center"><i>左：图谱首页　右：图谱显示设置（0.7.0 新增面板，27 条文案全部汉化）</i></p>
 
-> **English:** A runtime Chinese localization patch for LearnHarness 0.6.x / 0.7.0. The app ships no i18n at all (no i18n dependency, zero Chinese strings in its front-end source, `lang="en"` hard-coded), so this project injects an exact-match translation dictionary plus a small rule engine over the DevTools protocol. No files inside the app are modified.
+> **English:** A zero-dependency runtime Chinese localization patch for LearnHarness 0.6.x / 0.7.0. The app ships no i18n layer at all, so this project injects an exact-match dictionary plus a small rule engine over the Chrome DevTools Protocol. No file inside the app is touched; the UI returns to English the moment the injector stops.
 
 ---
 
-## 为什么需要它
+## ✨ 特性
 
-LearnHarness 本身**没有界面语言功能**——这一点容易误会：
+- **零改动** — 不写注册表、不改安装目录、不动 `app.asar`，卸载只需删除文件夹
+- **540 条词表 + 42 条规则** — 覆盖首页、图谱、设置全部 10 个分区、插件面板与浮层
+- **跟随 React 重渲染** — `MutationObserver` 监听文本、子节点与属性，页面刷新后自动重新注入
+- **三级匹配** — 精确整串 → 正则规则 → 整元素规则，专治「数字 + 复数」被拆成多个节点的写法
+- **不碰你的内容** — 聊天正文、代码块、你自己输入的文字一个字都不动
+- **可回滚** — `stop-zh.cmd` 结束后台注入器并自动刷新，界面立即回到英文
 
-- `package.json` 里没有任何 i18n 依赖（`next-intl` / `i18next` / `react-intl` 全无）
-- 前端源文件里没有任何中文文案（采集时统计 446 个文件，含中文字符的文件数 = **0**）
-- `app/layout.tsx` 直接写死 `<html lang="en">`
-- 设置里那个 `Language` 是**语音识别语言**（传给 Deepgram 的 `language=` 参数），跟界面无关
+## 📦 覆盖清单
 
-所以中文界面只能靠外部注入实现。
+| 区域 | 内容 | 状态 |
+|---|---|---|
+| 首页 / 图谱 | 侧边栏、筛选、节点搜索、链条表、空态提示 | ✅ |
+| 图谱显示设置 | 节点/连线/箭头/标签尺寸、区域、物理（27 条） | ✅ |
+| 设置 · 提供方 | 模型列表、密钥连接、代理地址 | ✅ |
+| 设置 · 代理 | 强弱模型、20 组提示词覆盖（方法/规划/教学/…） | ✅ |
+| 设置 · 外观 | 主题、字体、字号、对话宽度、紧凑会话列表 | ✅ |
+| 设置 · 图谱 / 键盘 / 通用 | 渲染参数、快捷键、启动行为 | ✅ |
+| 设置 · 插件（核心/社区） | 插件开关、权限、重启提示 | ✅ |
+| 设置 · 编程题 / 画板 / 记忆卡 / 富代码块 | 各分区全部标签 | ✅ |
+| 会话右键菜单 | 重命名、导出、删除、抽取覆盖率、抽取按钮 | ✅ |
+| 后台代理浮层 | 任务类型、花费、上下文、打开会话 | ✅ |
+| 输入框占位 / aria-label / title | 挂载后写入的属性同样翻译 | ✅ |
 
-## 快速开始
+<p align="center">
+  <img src="assets/screenshots/03-session-menu.png" width="520" alt="会话右键菜单">
+  <img src="assets/screenshots/04-settings.png" width="520" alt="设置">
+</p>
 
-1. 下载或克隆本仓库到任意目录（路径别含空格以外的怪字符即可）
-2. 双击 **`start-zh.cmd`**
-3. 窗口会打印 `✔ 汉化成功，界面已切换为中文（词条 N 条）`，然后**自行关闭**——汉化已在后台运行
-4. 之后窗口关不关都不影响汉化；要停止请双击 **`stop-zh.cmd`**
+## 🚀 快速开始
 
-> 同一时间只允许一个汉化实例（否则旧词表会覆盖新词表）。重复启动时会提示“已有一个汉化实例在运行”，此时：
-> - 想找那个窗口：任务栏里标题为「LearnHarness 界面汉化」的那个；
-> - 想重启：双击 **`stop-zh.cmd`**（只结束注入器，不动应用），再运行 `start-zh.cmd`。
+### 方式一：下载发布包（推荐）
 
-如果 LearnHarness 已经开着，请先**完整退出**（含右下角托盘图标），再用本启动器启动——调试端口只能在启动时打开。
+1. 打开 [Releases](https://github.com/XxuCyprus/learnharness-zh-cn/releases/latest)，下载 `LearnHarness-ZH-v1.0.0.zip`
+2. 解压到任意目录（路径不要含奇怪字符）
+3. **完整退出 LearnHarness**（含右下角托盘图标）——调试端口只在启动时打开
+4. 双击 `start-zh.cmd`，看到 `✔ 汉化成功，界面已切换为中文（词条 540 条）` 即可
+5. 窗口会自行关闭，汉化在后台继续运行
 
-> 需要 Windows + PowerShell 5.1（系统自带）。**不需要安装 Node.js**。
+### 方式二：克隆源码
 
-## 原理
+```powershell
+git clone https://github.com/XxuCyprus/learnharness-zh-cn.git
+cd learnharness-zh-cn
+.\start-zh.cmd
+```
+
+### 恢复英文
+
+双击 `stop-zh.cmd`。它会结束后台注入器**并刷新窗口**，界面立即回到英文；LearnHarness 本身不受影响。
+
+> 需要 Windows 10/11 + PowerShell 5.1（系统自带），**不需要安装 Node.js**。
+
+## 🧠 工作原理
 
 1. 以 `--remote-debugging-port=9333` 启动 LearnHarness（通过 WMI 创建进程，不绑定控制台窗口）
-2. 用 .NET `ClientWebSocket` 直连 DevTools 协议，先 `Page.enable`，再 `Page.addScriptToEvaluateOnNewDocument` + `Runtime.evaluate` 注入替换脚本
-3. 替换策略是**精确整串匹配**：只有整段文本（或 `placeholder` / `title` / `aria-label` / `alt` / `data-placeholder`）与词表完全一致才替换
-4. 刻意跳过 `pre` / `code` / `textarea` / `input` / `contenteditable`——**聊天内容、代码块、你自己输入的文字一个字都不会动**（正文容器整体跳过，仅其中的按钮文案例外）
-5. `MutationObserver` 跟随 React 重渲染；脚本幂等（中文不会二次命中词表）
-6. 页面刷新、窗口重开都会自动重新注入
+2. 用 .NET `ClientWebSocket` 直连 DevTools 协议，先 `Page.enable`，再 `Page.addScriptToEvaluateOnNewDocument` + `Runtime.evaluate` 注入翻译脚本
+3. 脚本按三级策略匹配：`strings` 精确整串（忽略大小写与多余空白）→ `rules` 正则 → `composites` 整元素合并文本；命中后替换文本节点或属性值
+4. `MutationObserver` 监听 `childList` / `characterData` / `attributes`，React 每次重渲染后补齐翻译；页面刷新、窗口重开都会自动重新注入
 
-## 自定义词表
+## 🛠 技术栈
 
-`dict.zh.json` 是唯一需要维护的文件：
-
-- `strings`：英文原文 → 中文。匹配**忽略大小写和多余空白**，所以 `Your thinking` 和 `YOUR THINKING` 只需写一条（写两条会让 PowerShell 报"重复键"）。
-- `rules`：正则规则，处理带数字的句子，例如 `^(\d+) sessions?$` → `$1 个会话`。
-- `composites`：整元素级规则。有些文案被 React 拆成多个文本节点（`10` + `message` + `s` + `unextracted`），逐节点永远匹配不上；这里的正则作用于**整个叶子元素**的合并文本，例如
-  `^([\d.]+k?)\s*tok uncovered$` → `$1 tok 未覆盖`。
-
-改完重开启动器即可。看到漏翻的英文，把原文（一字不差）填进 `strings` 就行；遇到"数字 + 复数单词"被拆开的情况，用 `composites`。
-
-## 停止 / 卸载
-
-- **停止汉化**：双击 **`stop-zh.cmd`**。它会结束后台注入器，**并自动刷新窗口**，界面立刻回到英文。
-  （原理说明：停止注入本身不会回滚已翻译的界面，必须刷新页面才回英文——`stop-zh` 已经替你做了这一步。）
-- **彻底移除**：删掉整个文件夹。没有注册表写入，没有改动应用目录任何文件。
-
-## 已验证（2026-11-22，LearnHarness 0.7.0 / Chromium 152 / Windows 11）
-
-| 验证项 | 结果 |
+| 类别 | 实现 |
 |---|---|
-| 首页 + 图谱外观面板 + 设置 10 个分区 + 插件面板 + 后台代理浮层 | 通过，540 条词目生效，无截断错位 |
-| 会话右键菜单（重命名 / 导出 / 未覆盖 / 未抽取） | 通过（含被 React 拆成 4 个节点的计数行） |
-| 属性类文案（输入框占位、aria-label） | 通过，挂载后写入的占位符也会翻译 |
-| 页面 `Ctrl+R` 刷新后仍为中文 | 通过 |
-| 关掉启动器窗口后应用是否存活 | 存活，不被连带退出 |
-| 停止注入后刷新是否恢复英文 | 恢复（`stop-zh.cmd` 自动完成） |
-| 是否改动应用安装目录 | 0 个文件 |
+| 宿主 | Windows PowerShell 5.1（无第三方依赖） |
+| 通信 | .NET `ClientWebSocket` 直连 Chrome DevTools Protocol |
+| 注入 | `Page.addScriptToEvaluateOnNewDocument` + `Runtime.evaluate` |
+| 翻译引擎 | 原生 JavaScript，词表 + 正则 + 整元素规则 |
+| 词表 | `dict.zh.json`（540 strings / 42 rules / 2 composites） |
 
-## 已知限制
+## 📂 项目结构
 
-- **品牌名、主题名、文件路径、颜色值不翻译**：`Catppuccin Latte`、`Deepgram`、`#e6e9ef`、`teacher/20-teaching.md` 等保留原文，属于有意为之。
-- 汉化只在启动器进程存活期间有效。
-- 词表按 LearnHarness 0.7.0 的界面采集（首页 / 图谱外观 / 设置 10 个分区 / 插件面板 / 后台代理浮层，共 540 条）。应用升级后可能需要补新文案。
-- **知识图谱里的命题正文（节点卡片的 `statement`）属于数据，不属于界面**，不会被汉化替换。它由模型根据你的材料生成并存在 `%APPDATA%\LearnHarness\data\graph\nodes.jsonl`。想要中文，只有两条路：
-  1. 让模型用中文生成（在会话里要求「命题用中文写」）；
-  2. 事后批量翻译该文件（**先备份**；节点 `id` 不要动，否则图谱连线会断）。
-- 仅支持 Windows。
+```
+learnharness-zh-cn/
+├── assets/screenshots/        # README 截图
+├── .github/ISSUE_TEMPLATE/    # Bug / 建议模板
+├── dict.zh.json               # 词表（唯一需要维护的文件）
+├── ai.zh.json                 # AI 兜底开关（实验性，默认关闭）
+├── start-zh.cmd               # 启动入口（双击这个）
+├── start-zh.ps1               # 注入器主体
+├── stop-zh.cmd / stop-zh.ps1  # 停止并恢复英文
+├── SECURITY.md
+├── CHANGELOG.md
+├── LICENSE
+└── README.md
+```
 
-## AI 兜底（实验性，默认关闭）
+## ✏️ 自定义词表
 
-`ai.zh.json` 里 `enabled: true` 可开启：词表没命中的界面文字会排队交给 DeepSeek 翻译，结果缓存在 `ai-cache.zh.json`。
+`dict.zh.json` 是唯一需要维护的文件，改完重开启动器即可：
+
+```jsonc
+{
+  "strings": {
+    "Node size": "节点大小"          // 精确整串，忽略大小写与多余空白
+  },
+  "rules": [
+    ["^(\\d+) sessions?$", "$1 个会话"]   // 带数字的句子
+  ],
+  "composites": [
+    ["^([\\d.]+k?)\\s*tok uncovered$", "$1 tok 未覆盖"]  // 被 React 拆成多节点的整行
+  ]
+}
+```
+
+三条经验：
+
+- 同一个英文键写两遍（哪怕大小写不同）会让 PowerShell 报重复键，保留一条即可
+- 一条文案在界面上「有时翻、有时不翻」，多半是被拆成了多个文本节点，用 `composites`
+- 只翻界面文字；聊天正文、代码块与你的输入内容由注入器主动跳过
+
+## ❓ 常见问题
+
+| 现象 | 处理 |
+|---|---|
+| 提示「调试端口 60 秒内未就绪」 | 应用已在运行但没开调试端口。完整退出（含托盘）后重试 |
+| 提示「已有一个汉化实例在运行」 | 先运行 `stop-zh.cmd` 停掉旧实例，再启动；旧实例未退出时新词表不会生效 |
+| 界面部分英文 | 该文案不在词表里，按原文补一条，重开启动器 |
+| 日志出现「注入脚本报错」 | 打开 `injector.log`，通常是词表里某条正则写坏了 |
+| 词表解析失败 | 同一个英文键写了两遍，或 JSON 少了逗号 |
+| 图谱突然变稀疏 | 先看右上角「搜索节点」是否残留关键字、左侧筛选是否被改 |
+
+## ⚠️ 已知限制
+
+- **品牌名、主题名、模型名、路径、颜色值不翻译**：`Catppuccin Latte`、`deepseek-flash`、`teacher/20-teaching.md` 等保留原文
+- 汉化只在注入器进程存活期间有效；关掉它不会立刻回滚界面，需刷新（`stop-zh` 已代劳）
+- 词表按 0.7.0 采集，应用升级后可能出现新文案，补词表即可
+- **知识图谱的命题正文属于数据，不属于界面**。它由模型根据你的材料生成，存在 `%APPDATA%\LearnHarness\data\graph\nodes.jsonl`。想要中文只有两条路：让模型用中文生成，或事后批量翻译该文件（先备份，节点 `id` 不能改）
+- 仅支持 Windows
+
+## 🔐 隐私与安全
+
+- **不联网、不采集、不上报**：注入器只在本机 `127.0.0.1:9333` 与页面通信
+- **不读取你的密钥**：AI 兜底（若开启）只从环境变量 `DEEPSEEK_API_KEY` 取值并放在请求头，不落盘、不写日志
+- **仓库不含任何凭证**：已开启 GitHub 密钥推送拦截；`.gitignore` 挡掉 `auth.json`、`.env*`、`*.key`、`*.pem`
+- 发现安全问题请按 [SECURITY.md](SECURITY.md) 私下联系，不要公开提 Issue
+
+## 🤖 AI 兜底（实验性，默认关闭）
+
+`ai.zh.json` 里 `enabled: true` 可开启：词表没命中的界面文字会排队交给 DeepSeek 翻译，结果缓存在 `ai-cache.zh.json`（已加入 `.gitignore`）。
 
 ```json
 { "enabled": false, "model": "deepseek-chat", "endpoint": "https://api.deepseek.com/chat/completions" }
 ```
 
-- 密钥取自环境变量 `DEEPSEEK_API_KEY`（用户级或进程级），不写进任何文件。
-- 只对**界面上出现的英文**生效（跳过聊天正文、代码块）；因为每次新文本都要联网，会持续产生极小的 API 费用。
-- 已知问题：被 React 完全接管的文本（如节点卡片）会被反复重渲染覆盖，可能造成重复请求，因此默认关闭。
+- 密钥取自环境变量 `DEEPSEEK_API_KEY`，不写进任何文件
+- 只对界面上出现的英文生效（跳过聊天正文与代码块），每次新文本会产生极小的 API 费用
+- 已知问题：被 React 完全托管的文本会被重渲染覆盖，可能造成重复请求，因此默认关闭
 
-
-## 排错
-
-| 现象 | 处理 |
-|---|---|
-| 提示"调试端口 60 秒内未就绪" | 应用已在运行但没开调试端口。完整退出（含托盘）后重试 |
-| 日志出现"注入脚本报错" | 打开 `injector.log`，通常是词表里某条正则写坏了 |
-| 词表解析失败 | 同一个英文键写了两遍，或 JSON 少了逗号 |
-| 界面部分英文 | 该文案不在词表里，按原文补一条 |
-| 提示“已有一个汉化实例在运行” | 先双击 `stop-zh.cmd` 停掉旧实例，再启动；旧实例未退出时新词表不会生效 |
-
-## 免责声明
+## 📄 许可证与免责声明
 
 本项目为第三方本地化补丁，**与 LearnHarness 作者无关**，未获其授权或背书。它不包含、不修改、不重新分发 LearnHarness 的任何代码或资源，仅在运行时替换界面文字，所有改动可随时撤销。请支持原项目。
 
-## 许可证
+代码以 [MIT](LICENSE) 许可证发布。
 
-[MIT](LICENSE)
+## 🙏 致谢
+
+- [LearnHarness](https://github.com/amosblomqvist/learnharness) — 被汉化的原项目
+
+---
+
+<p align="center">
+  Made with 🛠️ by <a href="https://github.com/XxuCyprus">Lnaaa</a>
+</p>
